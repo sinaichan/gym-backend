@@ -2,13 +2,17 @@ package com.tecnm.merida.gymbackend.web.controller;
 
 import com.tecnm.merida.gymbackend.persistence.entity.Miembro;
 import com.tecnm.merida.gymbackend.persistence.repository.MiembroRepository;
+import com.tecnm.merida.gymbackend.web.dto.MiembroCreateRequest;
 import com.tecnm.merida.gymbackend.web.dto.MiembroResponse;
 import com.tecnm.merida.gymbackend.web.dto.MiembroUpdateRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -16,9 +20,11 @@ import java.util.List;
 public class MiembroController {
 
     private final MiembroRepository miembroRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public MiembroController(MiembroRepository miembroRepository) {
+    public MiembroController(MiembroRepository miembroRepository, PasswordEncoder passwordEncoder) {
         this.miembroRepository = miembroRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @GetMapping
@@ -33,6 +39,23 @@ public class MiembroController {
         Miembro miembro = miembroRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found"));
         return toResponse(miembro);
+    }
+
+    @PostMapping
+    public ResponseEntity<MiembroResponse> crear(@Valid @RequestBody MiembroCreateRequest request) {
+        if (miembroRepository.findByCorreo(request.correo()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email is already registered");
+        }
+
+        Miembro miembro = new Miembro();
+        miembro.setNombre(request.nombre());
+        miembro.setCorreo(request.correo());
+        miembro.setPassword(passwordEncoder.encode(request.password()));
+        miembro.setFechaRegistro(LocalDate.now());
+        miembro.setActivo(request.activo() != null ? request.activo() : true);
+
+        Miembro guardado = miembroRepository.save(miembro);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(guardado));
     }
 
     @PutMapping("/{id}")
